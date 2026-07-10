@@ -46,6 +46,15 @@ interface ScryfallError {
   details: string;
 }
 
+/**
+ * Supabase's client throws plain PostgrestError objects, not Error
+ * instances — normalize so callers can rely on `instanceof Error` /
+ * `e.message` uniformly instead of silently losing the real error.
+ */
+function asError(e: { message: string; details?: string; hint?: string; code?: string }): Error {
+  return new Error(e.details ? `${e.message} (${e.details})` : e.message);
+}
+
 async function scryfallFetch<T>(path: string): Promise<T> {
   const res = await fetch(`${SCRYFALL_API}${path}`, {
     headers: { Accept: "application/json" },
@@ -127,7 +136,16 @@ export async function lookupCardByName(name: string): Promise<CardLookupResult> 
   const card = toCard(exact);
   const printings = printingsRes.data.map(toPrinting);
 
-  await cacheCardAndPrintings(card, printings);
+  // Printings sharing a name can carry a different oracle_id than the exact
+  // match (e.g. basic lands, some funny/promo variants) — cache a row for
+  // every distinct oracle_id actually referenced, not just `exact`'s, or the
+  // printings_cache insert below violates its card_id foreign key.
+  const cardsById = new Map<string, Card>([[card.id, card]]);
+  for (const p of printingsRes.data) {
+    if (!cardsById.has(p.oracle_id)) cardsById.set(p.oracle_id, toCard(p));
+  }
+
+  await cacheCardsAndPrintings([...cardsById.values()], printings);
 
   return { card, printings };
 }
@@ -139,14 +157,16 @@ export function cheapestPrinting(printings: Printing[]): Printing | null {
   return priced.reduce((min, p) => (p.priceUsd! < min.priceUsd! ? p : min));
 }
 
-async function cacheCardAndPrintings(card: Card, printings: Printing[]): Promise<void> {
-  const { error: cardError } = await supabase.from("cards_cache").upsert({
-    id: card.id,
-    name: card.name,
-    reserved_list: card.reservedList,
-    last_fetched_at: new Date().toISOString(),
-  });
-  if (cardError) throw cardError;
+async function cacheCardsAndPrintings(cards: Card[], printings: Printing[]): Promise<void> {
+  const { error: cardError } = await supabase.from("cards_cache").upsert(
+    cards.map((card) => ({
+      id: card.id,
+      name: card.name,
+      reserved_list: card.reservedList,
+      last_fetched_at: new Date().toISOString(),
+    })),
+  );
+  if (cardError) throw asError(cardError);
 
   const { error: printingsError } = await supabase.from("printings_cache").upsert(
     printings.map((p) => ({
@@ -167,7 +187,7 @@ async function cacheCardAndPrintings(card: Card, printings: Printing[]): Promise
       last_fetched_at: new Date().toISOString(),
     })),
   );
-  if (printingsError) throw printingsError;
+  if (printingsError) throw asError(printingsError);
 }
 
 /** Read a previously-cached card + printings from Supabase without hitting Scryfall. */
@@ -177,7 +197,7 @@ export async function getCachedCard(cardId: string): Promise<CardLookupResult | 
     .select("*")
     .eq("id", cardId)
     .maybeSingle();
-  if (cardError) throw cardError;
+  if (cardError) throw asError(cardError);
   if (!cardRow) return null;
 
   const { data: printingRows, error: printingsError } = await supabase
@@ -185,7 +205,7 @@ export async function getCachedCard(cardId: string): Promise<CardLookupResult | 
     .select("*")
     .eq("card_id", cardId)
     .order("released_at", { ascending: false });
-  if (printingsError) throw printingsError;
+  if (printingsError) throw asError(printingsError);
 
   return {
     card: { id: cardRow.id, name: cardRow.name, reservedList: cardRow.reserved_list },
@@ -217,7 +237,7 @@ export async function getCachedPrinting(
     .select("*, cards_cache(name)")
     .eq("id", printingId)
     .maybeSingle();
-  if (error) throw error;
+  if (error) throw asError(error);
   if (!data) return null;
 
   return {
