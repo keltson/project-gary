@@ -1,0 +1,44 @@
+name: Daily cron
+
+# Phase 1: pings Supabase to prevent the free-tier project from pausing
+# after 7 days of inactivity (PRD Section 7).
+#
+# Phase 2+ drop-in point: replace/extend the "ping" step below with the
+# Scryfall/MTGJSON ingestion job (price snapshots for tracked cards only —
+# see the cost-control principle in PRD Section 7) and, later, the scoring
+# engine / prediction logging run (Section 5.6). Keep this as a single daily
+# job unless ingestion volume genuinely needs a separate schedule.
+
+on:
+  schedule:
+    - cron: "0 13 * * *" # 13:00 UTC daily
+  workflow_dispatch: {} # allow manual runs from the Actions tab
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase to keep the free-tier project active
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          curl --fail --silent --show-error \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/cards_cache?select=id&limit=1"
+
+  # Phase 2+: uncomment and fill in once historical price ingestion lands.
+  # ingest-prices:
+  #   runs-on: ubuntu-latest
+  #   needs: ping-supabase
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-node@v4
+  #       with:
+  #         node-version: 20
+  #     - run: npm ci
+  #     - run: npm run ingest:prices
+  #       env:
+  #         SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  #         SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
