@@ -26,11 +26,15 @@ export default function ListDetail() {
         const enriched = await Promise.all(
           rawItems.map(async (item) => {
             const cached = await getCachedPrinting(item.printingId);
+            const priceUsd =
+              item.finish === "foil"
+                ? (cached?.printing.priceUsdFoil ?? null)
+                : (cached?.printing.priceUsd ?? null);
             return {
               item,
               cardName: cached?.cardName ?? "Unknown card",
               setCode: cached?.printing.setCode ?? "—",
-              priceUsd: cached?.printing.priceUsd ?? null,
+              priceUsd,
             };
           }),
         );
@@ -72,6 +76,7 @@ export default function ListDetail() {
               <th className="pb-2">Set</th>
               <th className="pb-2">Qty</th>
               <th className="pb-2">Cond.</th>
+              <th className="pb-2">Finish</th>
               <th className="pb-2">Purchase</th>
               <th className="pb-2">Current</th>
               <th className="pb-2"></th>
@@ -84,6 +89,7 @@ export default function ListDetail() {
                 <td className="py-2 uppercase text-zinc-400">{setCode}</td>
                 <td className="py-2">{item.quantity}</td>
                 <td className="py-2">{item.condition}</td>
+                <td className="py-2 capitalize">{item.finish}</td>
                 <td className="py-2 text-zinc-400">
                   {item.purchasePriceUsd != null ? `$${item.purchasePriceUsd.toFixed(2)}` : "—"}
                 </td>

@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { Card, Condition, Printing } from "@/types/domain";
+import type { Card, Condition, Finish, Printing } from "@/types/domain";
 import type { List } from "@/types/domain";
 import { getLists, addListItem } from "@/lib/lists";
 
 const CONDITIONS: Condition[] = ["NM", "LP", "MP", "HP", "DMG"];
+
+function defaultFinish(printing: Printing): Finish {
+  return printing.nonfoilAvailable ? "nonfoil" : "foil";
+}
 
 export default function AddToListForm({
   card,
@@ -22,10 +26,13 @@ export default function AddToListForm({
   const [printingId, setPrintingId] = useState(selectedPrinting.id);
   const [quantity, setQuantity] = useState(1);
   const [condition, setCondition] = useState<Condition>("NM");
+  const [finish, setFinish] = useState<Finish>(defaultFinish(selectedPrinting));
   const [purchasePrice, setPurchasePrice] = useState("");
   const [purchaseDate, setPurchaseDate] = useState("");
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
+
+  const chosenPrinting = printings.find((p) => p.id === printingId) ?? selectedPrinting;
 
   useEffect(() => {
     getLists()
@@ -38,7 +45,19 @@ export default function AddToListForm({
 
   useEffect(() => {
     setPrintingId(selectedPrinting.id);
+    setFinish(defaultFinish(selectedPrinting));
   }, [selectedPrinting.id]);
+
+  useEffect(() => {
+    // If the newly-chosen printing doesn't offer the currently selected
+    // finish (e.g. switching off a foil-only promo printing), fall back to
+    // whichever finish that printing actually offers.
+    const stillValid =
+      (finish === "foil" && chosenPrinting.foilAvailable) ||
+      (finish === "nonfoil" && chosenPrinting.nonfoilAvailable);
+    if (!stillValid) setFinish(defaultFinish(chosenPrinting));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosenPrinting.id]);
 
   async function handleSubmit() {
     if (!listId) return;
@@ -51,6 +70,7 @@ export default function AddToListForm({
         printingId,
         quantity,
         condition,
+        finish,
         purchasePriceUsd: purchasePrice ? Number(purchasePrice) : null,
         purchaseDate: purchaseDate || null,
       });
@@ -131,6 +151,18 @@ export default function AddToListForm({
                 {c}
               </option>
             ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+          Finish
+          <select
+            value={finish}
+            onChange={(e) => setFinish(e.target.value as Finish)}
+            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
+          >
+            {chosenPrinting.nonfoilAvailable && <option value="nonfoil">Non-foil</option>}
+            {chosenPrinting.foilAvailable && <option value="foil">Foil</option>}
           </select>
         </label>
 

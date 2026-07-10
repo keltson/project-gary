@@ -8,6 +8,8 @@ export type ListType = "collection" | "watchlist";
 
 export type Condition = "NM" | "LP" | "MP" | "HP" | "DMG";
 
+export type Finish = "foil" | "nonfoil";
+
 /** Card-name-level metadata, shared across all printings of a card. */
 export interface Card {
   id: string; // Scryfall oracle_id
@@ -48,6 +50,7 @@ export interface ListItem {
   printingId: string;
   quantity: number;
   condition: Condition;
+  finish: Finish;
   purchasePriceUsd: number | null;
   purchaseDate: string | null; // ISO date
   createdAt: string;
