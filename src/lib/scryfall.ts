@@ -118,6 +118,8 @@ export async function autocompleteCardName(query: string): Promise<string[]> {
 export interface CardLookupResult {
   card: Card;
   printings: Printing[];
+  /** Set only when this result was served from cache instead of a live Scryfall fetch. */
+  cachedAt?: string;
 }
 
 /**
@@ -225,7 +227,26 @@ export async function getCachedCard(cardId: string): Promise<CardLookupResult | 
       priceUsdFoil: p.price_usd_foil,
       scryfallUri: p.scryfall_uri,
     })),
+    cachedAt: cardRow.last_fetched_at,
   };
+}
+
+/**
+ * Same as getCachedCard, but keyed by name — used as the Scryfall-outage
+ * fallback path (PRD Section 7: serve last-known cached data with a visible
+ * timestamp rather than breaking) when a live lookup by name fails and we
+ * don't yet have an oracle_id to key off of.
+ */
+export async function getCachedCardByName(name: string): Promise<CardLookupResult | null> {
+  const { data: cardRow, error: cardError } = await supabase
+    .from("cards_cache")
+    .select("*")
+    .ilike("name", name)
+    .maybeSingle();
+  if (cardError) throw asError(cardError);
+  if (!cardRow) return null;
+
+  return getCachedCard(cardRow.id);
 }
 
 /** Look up a single cached printing (with its card name) by printing id, for list displays. */

@@ -3,12 +3,17 @@ import { Link } from "react-router-dom";
 import type { Card, Condition, Finish, Printing } from "@/types/domain";
 import type { List } from "@/types/domain";
 import { getLists, addListItem } from "@/lib/lists";
+import { Panel } from "@/components/ui";
 
 const CONDITIONS: Condition[] = ["NM", "LP", "MP", "HP", "DMG"];
 
 function defaultFinish(printing: Printing): Finish {
   return printing.nonfoilAvailable ? "nonfoil" : "foil";
 }
+
+const fieldClass =
+  "rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-100 focus:border-zinc-500 focus:outline-none";
+const labelClass = "flex flex-col gap-1 text-xs text-zinc-400";
 
 export default function AddToListForm({
   card,
@@ -84,26 +89,24 @@ export default function AddToListForm({
 
   if (lists.length === 0) {
     return (
-      <p className="text-sm text-zinc-500">
-        You don't have any lists yet. Create one on the{" "}
-        <Link to="/lists" className="underline">
-          Lists
-        </Link>{" "}
-        page first.
-      </p>
+      <Panel className="p-4">
+        <p className="text-sm text-zinc-500">
+          You don't have any lists yet. Create one on the{" "}
+          <Link to="/lists" className="underline">
+            Lists
+          </Link>{" "}
+          page first.
+        </p>
+      </Panel>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded border border-zinc-800 p-4">
-      <div className="grid grid-cols-2 gap-3">
-        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+    <Panel className="flex flex-col gap-4 p-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <label className={labelClass}>
           List
-          <select
-            value={listId}
-            onChange={(e) => setListId(e.target.value)}
-            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
-          >
+          <select value={listId} onChange={(e) => setListId(e.target.value)} className={fieldClass}>
             {lists.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name} ({l.type})
@@ -112,12 +115,12 @@ export default function AddToListForm({
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+        <label className={labelClass}>
           Printing
           <select
             value={printingId}
             onChange={(e) => setPrintingId(e.target.value)}
-            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
+            className={fieldClass}
           >
             {printings.map((p) => (
               <option key={p.id} value={p.id}>
@@ -128,23 +131,23 @@ export default function AddToListForm({
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+        <label className={labelClass}>
           Quantity
           <input
             type="number"
             min={1}
             value={quantity}
             onChange={(e) => setQuantity(Number(e.target.value))}
-            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
+            className={fieldClass}
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+        <label className={labelClass}>
           Condition
           <select
             value={condition}
             onChange={(e) => setCondition(e.target.value as Condition)}
-            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
+            className={fieldClass}
           >
             {CONDITIONS.map((c) => (
               <option key={c} value={c}>
@@ -154,19 +157,15 @@ export default function AddToListForm({
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+        <label className={labelClass}>
           Finish
-          <select
-            value={finish}
-            onChange={(e) => setFinish(e.target.value as Finish)}
-            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
-          >
+          <select value={finish} onChange={(e) => setFinish(e.target.value as Finish)} className={fieldClass}>
             {chosenPrinting.nonfoilAvailable && <option value="nonfoil">Non-foil</option>}
             {chosenPrinting.foilAvailable && <option value="foil">Foil</option>}
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+        <label className={labelClass}>
           Purchase price (USD)
           <input
             type="number"
@@ -175,29 +174,31 @@ export default function AddToListForm({
             value={purchasePrice}
             onChange={(e) => setPurchasePrice(e.target.value)}
             placeholder="optional"
-            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
+            className={fieldClass}
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+        <label className={`${labelClass} col-span-2 sm:col-span-1`}>
           Purchase date
           <input
             type="date"
             value={purchaseDate}
             onChange={(e) => setPurchaseDate(e.target.value)}
-            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
+            className={fieldClass}
           />
         </label>
       </div>
 
-      <button
-        onClick={handleSubmit}
-        disabled={status === "saving"}
-        className="rounded bg-zinc-100 px-3 py-2 text-sm font-medium text-zinc-900 disabled:opacity-50"
-      >
-        {status === "saving" ? "Adding…" : status === "saved" ? "Added ✓" : "Add to list"}
-      </button>
-      {error && <p className="text-sm text-red-400">{error}</p>}
-    </div>
+      <div className="flex items-center gap-3">
+        <button
+          onClick={handleSubmit}
+          disabled={status === "saving"}
+          className="rounded bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-white disabled:opacity-50"
+        >
+          {status === "saving" ? "Adding…" : status === "saved" ? "Added ✓" : "Add to list"}
+        </button>
+        {error && <p className="text-sm text-red-400">{error}</p>}
+      </div>
+    </Panel>
   );
 }

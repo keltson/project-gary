@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
-import { lookupCardByName, cheapestPrinting, type CardLookupResult } from "@/lib/scryfall";
+import { Link, useParams } from "react-router-dom";
+import {
+  lookupCardByName,
+  getCachedCardByName,
+  cheapestPrinting,
+  type CardLookupResult,
+} from "@/lib/scryfall";
 import AddToListForm from "@/components/AddToListForm";
+import { Badge, Panel, Spinner, StatTile } from "@/components/ui";
+import { formatDate, formatRelativeTime, formatUsd } from "@/lib/format";
 import type { Printing } from "@/types/domain";
 
 export default function CardDetail() {
@@ -15,13 +22,24 @@ export default function CardDetail() {
     if (!name) return;
     setLoading(true);
     setError(null);
+    setResult(null);
+
     lookupCardByName(name)
       .then((res) => {
         setResult(res);
         const cheapest = cheapestPrinting(res.printings);
         setSelectedPrintingId(cheapest?.id ?? res.printings[0]?.id ?? null);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Card not found."))
+      .catch(async (liveError) => {
+        const cached = await getCachedCardByName(name).catch(() => null);
+        if (cached) {
+          setResult(cached);
+          const cheapest = cheapestPrinting(cached.printings);
+          setSelectedPrintingId(cheapest?.id ?? cached.printings[0]?.id ?? null);
+          return;
+        }
+        setError(liveError instanceof Error ? liveError.message : "Card not found.");
+      })
       .finally(() => setLoading(false));
   }, [name]);
 
@@ -30,10 +48,15 @@ export default function CardDetail() {
     (p) => p.id === selectedPrintingId,
   );
 
-  if (loading) return <div className="px-4 py-16 text-center text-sm text-zinc-500">Loading…</div>;
+  if (loading) return <Spinner />;
   if (error || !result) {
     return (
-      <div className="px-4 py-16 text-center text-sm text-red-400">{error ?? "Card not found."}</div>
+      <div className="mx-auto max-w-lg px-4 py-16 text-center">
+        <p className="text-sm text-red-400">{error ?? "Card not found."}</p>
+        <Link to="/" className="mt-3 inline-block text-sm text-zinc-500 underline">
+          Back to search
+        </Link>
+      </div>
     );
   }
 
@@ -41,99 +64,86 @@ export default function CardDetail() {
   const isCheapest = selectedPrinting && cheapest && selectedPrinting.id === cheapest.id;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="text-2xl font-semibold">{card.name}</h1>
-      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-zinc-400 sm:grid-cols-4">
-        <div>
-          <dt className="text-zinc-500">Printings</dt>
-          <dd>{printings.length}</dd>
+    <div className="mx-auto max-w-4xl px-4 py-8">
+      {result.cachedAt && (
+        <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">
+          Live price data is unavailable right now — showing cached data from{" "}
+          {formatRelativeTime(result.cachedAt)}. Prices may be stale.
         </div>
-        <div>
-          <dt className="text-zinc-500">First printed</dt>
-          <dd>{printings[printings.length - 1]?.releasedAt ?? "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-zinc-500">Reserved List</dt>
-          <dd>{card.reservedList ? "Yes" : "No"}</dd>
-        </div>
-        <div>
-          <dt className="text-zinc-500">Rarity (this printing)</dt>
-          <dd className="capitalize">{selectedPrinting?.rarity ?? "—"}</dd>
-        </div>
-      </dl>
+      )}
 
-      <div className="mt-6 flex flex-col gap-4 sm:flex-row">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-2xl font-semibold text-zinc-100">{card.name}</h1>
+        {card.reservedList && <Badge tone="amber">Reserved List</Badge>}
+      </div>
+
+      <div className="mt-6 flex flex-col gap-6 sm:flex-row">
         {selectedPrinting?.imageUrl && (
           <img
             src={selectedPrinting.imageUrl}
             alt={`${card.name} — ${selectedPrinting.setName}`}
-            className="w-48 rounded-lg border border-zinc-800"
+            className="w-full max-w-[240px] self-start rounded-xl border border-zinc-800 sm:w-56"
           />
         )}
 
         <div className="flex-1">
-          <label className="flex flex-col gap-1 text-xs text-zinc-400">
-            Printing
-            <select
-              value={selectedPrintingId ?? ""}
-              onChange={(e) => setSelectedPrintingId(e.target.value)}
-              className="max-w-sm rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
-            >
-              {printings.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.setName} ({p.setCode.toUpperCase()}) #{p.collectorNumber}
-                  {p.specialtyTreatment ? ` — ${p.specialtyTreatment}` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {selectedPrinting && (
-            <div className="mt-4 flex gap-6">
-              <div>
-                <div className="text-xs text-zinc-500">Nonfoil</div>
-                <div className="text-lg font-medium">
-                  {selectedPrinting.priceUsd != null ? `$${selectedPrinting.priceUsd.toFixed(2)}` : "—"}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-zinc-500">Foil</div>
-                <div className="text-lg font-medium">
-                  {selectedPrinting.priceUsdFoil != null
-                    ? `$${selectedPrinting.priceUsdFoil.toFixed(2)}`
-                    : "—"}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {!isCheapest && cheapest && (
-            <p className="mt-3 text-sm text-amber-400">
-              This isn't the cheapest available printing.{" "}
-              <button
-                onClick={() => setSelectedPrintingId(cheapest.id)}
-                className="underline"
+          <Panel className="p-4">
+            <label className="flex flex-col gap-1 text-xs text-zinc-400">
+              Printing
+              <select
+                value={selectedPrintingId ?? ""}
+                onChange={(e) => setSelectedPrintingId(e.target.value)}
+                className="w-full rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-100"
               >
-                View cheapest ({cheapest.setCode.toUpperCase()}, $
-                {cheapest.priceUsd?.toFixed(2)})
-              </button>
-            </p>
-          )}
+                {printings.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.setName} ({p.setCode.toUpperCase()}) #{p.collectorNumber}
+                    {p.specialtyTreatment ? ` — ${p.specialtyTreatment}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          {selectedPrinting?.scryfallUri && (
-            <a
-              href={selectedPrinting.scryfallUri}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-3 inline-block text-sm text-zinc-500 underline"
-            >
-              View on Scryfall
-            </a>
-          )}
+            {selectedPrinting && (
+              <div className="mt-4 border-t border-zinc-800 pt-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <StatTile label="Nonfoil" value={formatUsd(selectedPrinting.priceUsd)} />
+                  <StatTile label="Foil" value={formatUsd(selectedPrinting.priceUsdFoil)} />
+                </div>
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
+                  <span className="capitalize">{selectedPrinting.rarity}</span>
+                  <span>Released {formatDate(selectedPrinting.releasedAt)}</span>
+                </div>
+              </div>
+            )}
+
+            {!isCheapest && cheapest && (
+              <p className="mt-4 text-sm text-amber-400">
+                This isn't the cheapest available printing.{" "}
+                <button onClick={() => setSelectedPrintingId(cheapest.id)} className="underline">
+                  View cheapest ({cheapest.setCode.toUpperCase()}, {formatUsd(cheapest.priceUsd)})
+                </button>
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500">
+              <span>{printings.length} printings tracked</span>
+              {selectedPrinting?.scryfallUri && (
+                <a
+                  href={selectedPrinting.scryfallUri}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline hover:text-zinc-300"
+                >
+                  View on Scryfall
+                </a>
+              )}
+            </div>
+          </Panel>
         </div>
       </div>
 
-      <div className="mt-8">
+      <div className="mt-6">
         <h2 className="mb-2 text-sm font-semibold text-zinc-300">Add to a list</h2>
         {selectedPrinting && (
           <AddToListForm card={card} printings={printings} selectedPrinting={selectedPrinting} />
