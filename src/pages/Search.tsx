@@ -10,13 +10,13 @@ export default function Search() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (query.trim().length < 2) {
+      setSuggestions([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
     const handle = setTimeout(async () => {
-      if (query.trim().length < 2) {
-        setSuggestions([]);
-        setSearching(false);
-        return;
-      }
-      setSearching(true);
       try {
         setSuggestions(await autocompleteCardName(query));
       } catch {
@@ -24,7 +24,7 @@ export default function Search() {
       } finally {
         setSearching(false);
       }
-    }, 200);
+    }, 300);
     return () => clearTimeout(handle);
   }, [query]);
 

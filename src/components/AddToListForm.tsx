@@ -38,6 +38,8 @@ export default function AddToListForm({
   const [error, setError] = useState<string | null>(null);
 
   const chosenPrinting = printings.find((p) => p.id === printingId) ?? selectedPrinting;
+  const selectedList = lists.find((l) => l.id === listId);
+  const isWishlist = selectedList?.type === "watchlist";
 
   useEffect(() => {
     getLists()
@@ -142,20 +144,22 @@ export default function AddToListForm({
           />
         </label>
 
-        <label className={labelClass}>
-          Condition
-          <select
-            value={condition}
-            onChange={(e) => setCondition(e.target.value as Condition)}
-            className={fieldClass}
-          >
-            {CONDITIONS.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!isWishlist && (
+          <label className={labelClass}>
+            Condition
+            <select
+              value={condition}
+              onChange={(e) => setCondition(e.target.value as Condition)}
+              className={fieldClass}
+            >
+              {CONDITIONS.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <label className={labelClass}>
           Finish
@@ -178,16 +182,24 @@ export default function AddToListForm({
           />
         </label>
 
-        <label className={`${labelClass} col-span-2 sm:col-span-1`}>
-          Purchase date
-          <input
-            type="date"
-            value={purchaseDate}
-            onChange={(e) => setPurchaseDate(e.target.value)}
-            className={fieldClass}
-          />
-        </label>
+        {!isWishlist && (
+          <label className={`${labelClass} col-span-2 sm:col-span-1`}>
+            Purchase date (optional)
+            <input
+              type="date"
+              value={purchaseDate}
+              onChange={(e) => setPurchaseDate(e.target.value)}
+              className={fieldClass}
+            />
+          </label>
+        )}
       </div>
+
+      {isWishlist && (
+        <p className="text-xs text-zinc-500">
+          Watchlist items track when they were added automatically — no purchase details needed.
+        </p>
+      )}
 
       <div className="flex items-center gap-3">
         <button

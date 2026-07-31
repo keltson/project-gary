@@ -39,13 +39,14 @@ export function Badge({
   tone = "neutral",
 }: {
   children: ReactNode;
-  tone?: "neutral" | "green" | "amber" | "blue";
+  tone?: "neutral" | "green" | "amber" | "blue" | "red";
 }) {
   const tones: Record<string, string> = {
     neutral: "bg-zinc-800 text-zinc-300",
     green: "bg-emerald-500/10 text-emerald-400",
     amber: "bg-amber-500/10 text-amber-400",
     blue: "bg-blue-500/10 text-blue-400",
+    red: "bg-red-500/10 text-red-400",
   };
   return (
     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>
