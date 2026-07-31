@@ -11,6 +11,30 @@ import { Badge, Panel, Spinner, StatTile } from "@/components/ui";
 import { formatDate, formatRelativeTime, formatUsd } from "@/lib/format";
 import type { Printing } from "@/types/domain";
 
+/** Curated subset of Scryfall's legalities object, in the order most sites display them. */
+const LEGALITY_FORMATS: [key: string, label: string][] = [
+  ["standard", "Standard"],
+  ["pioneer", "Pioneer"],
+  ["modern", "Modern"],
+  ["legacy", "Legacy"],
+  ["vintage", "Vintage"],
+  ["commander", "Commander"],
+  ["pauper", "Pauper"],
+  ["brawl", "Brawl"],
+];
+
+function legalityTone(status: string): "green" | "amber" | "red" | "neutral" {
+  if (status === "legal") return "green";
+  if (status === "restricted") return "amber";
+  if (status === "banned") return "red";
+  return "neutral";
+}
+
+function legalityLabel(status: string): string {
+  if (status === "not_legal") return "Not legal";
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
 export default function CardDetail() {
   const { name } = useParams<{ name: string }>();
   const [result, setResult] = useState<CardLookupResult | null>(null);
@@ -74,8 +98,10 @@ export default function CardDetail() {
 
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-semibold text-zinc-100">{card.name}</h1>
+        {card.manaCost && <span className="text-sm text-zinc-400">{card.manaCost}</span>}
         {card.reservedList && <Badge tone="amber">Reserved List</Badge>}
       </div>
+      {card.typeLine && <p className="mt-1 text-sm text-zinc-400">{card.typeLine}</p>}
 
       <div className="mt-6 flex flex-col gap-6 sm:flex-row">
         {selectedPrinting?.imageUrl && (
@@ -113,6 +139,7 @@ export default function CardDetail() {
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
                   <span className="capitalize">{selectedPrinting.rarity}</span>
                   <span>Released {formatDate(selectedPrinting.releasedAt)}</span>
+                  {selectedPrinting.artist && <span>Illustrated by {selectedPrinting.artist}</span>}
                 </div>
               </div>
             )}
@@ -142,6 +169,29 @@ export default function CardDetail() {
           </Panel>
         </div>
       </div>
+
+      {card.oracleText && (
+        <Panel className="mt-6 p-4">
+          <h2 className="mb-2 text-sm font-semibold text-zinc-300">Rules text</h2>
+          <p className="whitespace-pre-line text-sm text-zinc-300">{card.oracleText}</p>
+        </Panel>
+      )}
+
+      <Panel className="mt-6 p-4">
+        <h2 className="mb-3 text-sm font-semibold text-zinc-300">Format legality</h2>
+        <div className="flex flex-wrap gap-2">
+          {LEGALITY_FORMATS.map(([key, label]) => {
+            const status = card.legalities[key];
+            if (!status) return null;
+            return (
+              <div key={key} className="flex items-center gap-1.5 text-xs text-zinc-400">
+                {label}
+                <Badge tone={legalityTone(status)}>{legalityLabel(status)}</Badge>
+              </div>
+            );
+          })}
+        </div>
+      </Panel>
 
       <div className="mt-6">
         <h2 className="mb-2 text-sm font-semibold text-zinc-300">Add to a list</h2>

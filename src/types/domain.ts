@@ -15,6 +15,11 @@ export interface Card {
   id: string; // Scryfall oracle_id
   name: string;
   reservedList: boolean;
+  manaCost: string | null;
+  typeLine: string | null;
+  oracleText: string | null;
+  /** Format name -> "legal" | "not_legal" | "restricted" | "banned", per Scryfall's legalities object. */
+  legalities: Record<string, string>;
 }
 
 /** A specific printing of a card (set, treatment, etc.). */
@@ -29,6 +34,7 @@ export interface Printing {
   foilAvailable: boolean;
   nonfoilAvailable: boolean;
   specialtyTreatment: string | null; // e.g. "borderless", "showcase", "secret lair"
+  artist: string | null;
   imageUrl: string | null;
   priceUsd: number | null;
   priceUsdFoil: number | null;

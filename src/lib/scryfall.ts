@@ -13,7 +13,13 @@ const SCRYFALL_API = "https://api.scryfall.com";
 
 interface ScryfallCard {
   id: string;
-  oracle_id: string;
+  /**
+   * Absent on "reversible_card" layout cards (e.g. the Secret Lair "Sol Ring
+   * // Sol Ring" reversible promo) — Scryfall puts oracle_id on each face
+   * instead of the top-level card object for that layout. Use `oracleId()`
+   * rather than reading this field directly.
+   */
+  oracle_id?: string;
   name: string;
   set: string;
   set_name: string;
@@ -26,13 +32,50 @@ interface ScryfallCard {
   promo_types?: string[];
   full_art?: boolean;
   textless?: boolean;
+  mana_cost?: string;
+  type_line?: string;
+  oracle_text?: string;
+  artist?: string;
+  /** Format name -> "legal" | "not_legal" | "restricted" | "banned". */
+  legalities: Record<string, string>;
   image_uris?: { normal?: string; small?: string };
-  card_faces?: { image_uris?: { normal?: string; small?: string } }[];
+  card_faces?: {
+    oracle_id?: string;
+    mana_cost?: string;
+    type_line?: string;
+    oracle_text?: string;
+    artist?: string;
+    image_uris?: { normal?: string; small?: string };
+  }[];
   prices: {
     usd: string | null;
     usd_foil: string | null;
   };
   scryfall_uri: string;
+}
+
+/**
+ * The oracle_id to use for card-level identity. Falls back to the first
+ * face's oracle_id for layouts (like "reversible_card") that omit the
+ * top-level field — see the ScryfallCard.oracle_id comment.
+ */
+function oracleId(card: ScryfallCard): string | null {
+  return card.oracle_id ?? card.card_faces?.[0]?.oracle_id ?? null;
+}
+
+/**
+ * Card-level text fields (mana cost, type, rules text) are absent at the top
+ * level for multi-faced layouts (transform, modal DFCs, reversible cards —
+ * the same pattern as the missing oracle_id bug above) — Scryfall puts them
+ * per-face instead. Join face values with " // " so both sides show.
+ */
+function faceJoin(
+  card: ScryfallCard,
+  field: "mana_cost" | "type_line" | "oracle_text",
+): string | null {
+  if (card[field]) return card[field] as string;
+  const faces = card.card_faces?.map((f) => f[field]).filter((v): v is string => !!v);
+  return faces?.length ? faces.join(" // ") : null;
 }
 
 interface ScryfallList<T> {
@@ -80,9 +123,11 @@ function imageUrl(card: ScryfallCard): string | null {
 }
 
 function toPrinting(card: ScryfallCard): Printing {
+  const cardId = oracleId(card);
+  if (!cardId) throw new Error(`Scryfall card "${card.name}" (${card.id}) has no oracle_id.`);
   return {
     id: card.id,
-    cardId: card.oracle_id,
+    cardId,
     setCode: card.set,
     setName: card.set_name,
     collectorNumber: card.collector_number,
@@ -91,6 +136,7 @@ function toPrinting(card: ScryfallCard): Printing {
     foilAvailable: card.finishes.includes("foil"),
     nonfoilAvailable: card.finishes.includes("nonfoil"),
     specialtyTreatment: specialtyTreatment(card),
+    artist: card.artist ?? card.card_faces?.[0]?.artist ?? null,
     imageUrl: imageUrl(card),
     priceUsd: card.prices.usd ? Number(card.prices.usd) : null,
     priceUsdFoil: card.prices.usd_foil ? Number(card.prices.usd_foil) : null,
@@ -99,10 +145,16 @@ function toPrinting(card: ScryfallCard): Printing {
 }
 
 function toCard(card: ScryfallCard): Card {
+  const id = oracleId(card);
+  if (!id) throw new Error(`Scryfall card "${card.name}" (${card.id}) has no oracle_id.`);
   return {
-    id: card.oracle_id,
+    id,
     name: card.name,
     reservedList: card.reserved,
+    manaCost: faceJoin(card, "mana_cost"),
+    typeLine: faceJoin(card, "type_line"),
+    oracleText: faceJoin(card, "oracle_text"),
+    legalities: card.legalities,
   };
 }
 
@@ -144,7 +196,8 @@ export async function lookupCardByName(name: string): Promise<CardLookupResult> 
   // printings_cache insert below violates its card_id foreign key.
   const cardsById = new Map<string, Card>([[card.id, card]]);
   for (const p of printingsRes.data) {
-    if (!cardsById.has(p.oracle_id)) cardsById.set(p.oracle_id, toCard(p));
+    const id = oracleId(p);
+    if (id && !cardsById.has(id)) cardsById.set(id, toCard(p));
   }
 
   await cacheCardsAndPrintings([...cardsById.values()], printings);
@@ -165,6 +218,10 @@ async function cacheCardsAndPrintings(cards: Card[], printings: Printing[]): Pro
       id: card.id,
       name: card.name,
       reserved_list: card.reservedList,
+      mana_cost: card.manaCost,
+      type_line: card.typeLine,
+      oracle_text: card.oracleText,
+      legalities: card.legalities,
       last_fetched_at: new Date().toISOString(),
     })),
   );
@@ -182,6 +239,7 @@ async function cacheCardsAndPrintings(cards: Card[], printings: Printing[]): Pro
       foil_available: p.foilAvailable,
       nonfoil_available: p.nonfoilAvailable,
       specialty_treatment: p.specialtyTreatment,
+      artist: p.artist,
       image_url: p.imageUrl,
       price_usd: p.priceUsd,
       price_usd_foil: p.priceUsdFoil,
@@ -210,7 +268,15 @@ export async function getCachedCard(cardId: string): Promise<CardLookupResult | 
   if (printingsError) throw asError(printingsError);
 
   return {
-    card: { id: cardRow.id, name: cardRow.name, reservedList: cardRow.reserved_list },
+    card: {
+      id: cardRow.id,
+      name: cardRow.name,
+      reservedList: cardRow.reserved_list,
+      manaCost: cardRow.mana_cost,
+      typeLine: cardRow.type_line,
+      oracleText: cardRow.oracle_text,
+      legalities: cardRow.legalities ?? {},
+    },
     printings: (printingRows ?? []).map((p) => ({
       id: p.id,
       cardId: p.card_id,
@@ -222,6 +288,7 @@ export async function getCachedCard(cardId: string): Promise<CardLookupResult | 
       foilAvailable: p.foil_available,
       nonfoilAvailable: p.nonfoil_available,
       specialtyTreatment: p.specialty_treatment,
+      artist: p.artist,
       imageUrl: p.image_url,
       priceUsd: p.price_usd,
       priceUsdFoil: p.price_usd_foil,
@@ -274,6 +341,7 @@ export async function getCachedPrinting(
       foilAvailable: data.foil_available,
       nonfoilAvailable: data.nonfoil_available,
       specialtyTreatment: data.specialty_treatment,
+      artist: data.artist,
       imageUrl: data.image_url,
       priceUsd: data.price_usd,
       priceUsdFoil: data.price_usd_foil,

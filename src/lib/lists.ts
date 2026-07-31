@@ -16,6 +16,12 @@ export async function getLists(): Promise<List[]> {
   }));
 }
 
+export async function getList(listId: string): Promise<List> {
+  const { data, error } = await supabase.from("lists").select("*").eq("id", listId).single();
+  if (error) throw error;
+  return { id: data.id, userId: data.user_id, name: data.name, type: data.type, createdAt: data.created_at };
+}
+
 export async function createList(name: string, type: ListType): Promise<List> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;

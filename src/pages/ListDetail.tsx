@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getListItems, removeListItem } from "@/lib/lists";
+import { getList, getListItems, removeListItem } from "@/lib/lists";
 import { enrichListItems, totalQuantity, totalValue, type EnrichedItem } from "@/lib/enrichedItems";
 import { EmptyState, Panel, Spinner, StatTile } from "@/components/ui";
-import { formatUsd } from "@/lib/format";
+import { formatDate, formatUsd } from "@/lib/format";
+import type { List } from "@/types/domain";
 
 export default function ListDetail() {
   const { listId } = useParams<{ listId: string }>();
+  const [list, setList] = useState<List | null>(null);
   const [items, setItems] = useState<EnrichedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -14,14 +16,18 @@ export default function ListDetail() {
     if (!listId) return;
     setItems(null);
     setError(null);
-    getListItems(listId)
-      .then(enrichListItems)
-      .then(setItems)
+    Promise.all([getList(listId), getListItems(listId).then(enrichListItems)])
+      .then(([l, enriched]) => {
+        setList(l);
+        setItems(enriched);
+      })
       .catch((e) => {
         setError(e instanceof Error ? e.message : "Failed to load list.");
         setItems([]);
       });
   }, [listId]);
+
+  const isWishlist = list?.type === "watchlist";
 
   async function handleRemove(itemId: string) {
     await removeListItem(itemId);
@@ -72,9 +78,15 @@ export default function ListDetail() {
               <li key={item.id}>
                 <Panel className="flex items-center justify-between gap-3 p-3">
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-zinc-100">{cardName}</div>
+                    <Link
+                      to={`/card/${encodeURIComponent(cardName)}`}
+                      className="truncate text-sm font-medium text-zinc-100 hover:underline"
+                    >
+                      {cardName}
+                    </Link>
                     <div className="mt-0.5 text-xs text-zinc-500">
-                      {setCode.toUpperCase()} · {item.quantity}× {item.condition} ·{" "}
+                      {setCode.toUpperCase()} · {item.quantity}×
+                      {!isWishlist && <> {item.condition} ·</>}{" "}
                       <span className="capitalize">{item.finish}</span>
                     </div>
                   </div>
@@ -102,9 +114,9 @@ export default function ListDetail() {
                   <th className="px-4 py-2 font-medium">Card</th>
                   <th className="px-4 py-2 font-medium">Set</th>
                   <th className="px-4 py-2 font-medium">Qty</th>
-                  <th className="px-4 py-2 font-medium">Cond.</th>
+                  {!isWishlist && <th className="px-4 py-2 font-medium">Cond.</th>}
                   <th className="px-4 py-2 font-medium">Finish</th>
-                  <th className="px-4 py-2 font-medium">Purchase</th>
+                  <th className="px-4 py-2 font-medium">{isWishlist ? "Added" : "Purchase"}</th>
                   <th className="px-4 py-2 font-medium">Current</th>
                   <th className="px-4 py-2"></th>
                 </tr>
@@ -112,13 +124,17 @@ export default function ListDetail() {
               <tbody className="divide-y divide-zinc-800">
                 {items.map(({ item, cardName, setCode, priceUsd }) => (
                   <tr key={item.id} className="hover:bg-zinc-900/40">
-                    <td className="px-4 py-2 text-zinc-100">{cardName}</td>
+                    <td className="px-4 py-2 text-zinc-100">
+                      <Link to={`/card/${encodeURIComponent(cardName)}`} className="hover:underline">
+                        {cardName}
+                      </Link>
+                    </td>
                     <td className="px-4 py-2 uppercase text-zinc-400">{setCode}</td>
                     <td className="px-4 py-2 tabular-nums">{item.quantity}</td>
-                    <td className="px-4 py-2">{item.condition}</td>
+                    {!isWishlist && <td className="px-4 py-2">{item.condition}</td>}
                     <td className="px-4 py-2 capitalize">{item.finish}</td>
                     <td className="px-4 py-2 tabular-nums text-zinc-400">
-                      {formatUsd(item.purchasePriceUsd)}
+                      {isWishlist ? formatDate(item.createdAt) : formatUsd(item.purchasePriceUsd)}
                     </td>
                     <td className="px-4 py-2 tabular-nums font-medium text-zinc-100">
                       {formatUsd(priceUsd)}
